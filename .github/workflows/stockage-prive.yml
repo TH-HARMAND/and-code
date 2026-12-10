@@ -1,0 +1,40 @@
+name: Stockage prive - APK de test
+on:
+  workflow_dispatch:
+  push:
+    branches: [stockage-prive]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build F-Droid flavor without Firebase
+        run: ./gradlew :app:assembleFdroidDebug -Pandcode.fdroidBuild=true
+      - name: Check packaged manifest
+        run: |
+          APK=app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$APK" > packaged-manifest.xml
+          if grep -E 'BIND_ACCESSIBILITY_SERVICE|BIND_NOTIFICATION_LISTENER_SERVICE' packaged-manifest.xml; then
+            echo "Unexpected sensitive service"
+            exit 1
+          fi
+          sha256sum "$APK" > apk-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stockage-prive-test
+          path: |
+            app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk
+            packaged-manifest.xml
+            apk-sha256.txt
+          if-no-files-found: error
